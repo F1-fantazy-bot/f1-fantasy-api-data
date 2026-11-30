@@ -105,8 +105,11 @@
     "recommendationUrl": {
       "type": "string"
     },
-    "recommendationKey": {
-      "type": "secureString"
+    "recommendationApiClientId": {
+      "type": "string"
+    },
+    "runnerIdentityResourceId": {
+      "type": "string"
     },
     "enableWrites": {
       "type": "bool",
@@ -123,6 +126,12 @@
       "apiVersion": "2023-05-01",
       "name": "[parameters('containerGroupName')]",
       "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[parameters('runnerIdentityResourceId')]": {}
+        }
+      },
       "properties": {
         "osType": "Linux",
         "restartPolicy": "Never",
@@ -175,8 +184,12 @@
                   "value": "[parameters('recommendationUrl')]"
                 },
                 {
-                  "name": "F1_TEAM_RECOMMENDATION_KEY",
-                  "secureValue": "[parameters('recommendationKey')]"
+                  "name": "F1_TEAM_RECOMMENDATION_API_CLIENT_ID",
+                  "value": "[parameters('recommendationApiClientId')]"
+                },
+                {
+                  "name": "F1_TEAM_RECOMMENDATION_RUNNER_CLIENT_ID",
+                  "value": "[reference(parameters('runnerIdentityResourceId'), '2023-01-31').clientId]"
                 },
                 {
                   "name": "F1_TEAM_WRITES_ENABLED",

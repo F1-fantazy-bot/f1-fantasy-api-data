@@ -63,14 +63,6 @@
         "secretName": "f1-fantasy-password"
       }
     },
-    "recommendationKey": {
-      "reference": {
-        "keyVault": {
-          "id": "/subscriptions/5cfc4033-d828-4bdb-b9ea-de042e483715/resourceGroups/f1-fantazy-bot/providers/Microsoft.KeyVault/vaults/f1-fantasy-kv"
-        },
-        "secretName": "f1-team-recommendation-function-key"
-      }
-    },
     "recommendationUrl": {
       "value": "https://f1-fantazy-bot-func.azurewebsites.net/api/botTeamRecommendation"
     }

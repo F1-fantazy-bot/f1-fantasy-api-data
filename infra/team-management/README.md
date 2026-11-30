@@ -28,26 +28,69 @@ const { fingerprint } = require('./src/teamManagement/teamState');
 JS
 ```
 
+## Configure managed identity
+
+Run this once in the Azure tenant hosting the Function and ACI. The signed-in
+operator needs permission to create an Entra application and service principal,
+create a managed identity, and update the Function App settings. Keep the API
+registration and identity for subsequent deployments.
+
+```bash
+team_resource_group=f1-fantazy-bot
+team_identity_name=f1-fantasy-team-management-runner
+team_tenant_id=$(az account show --query tenantId -o tsv)
+az identity create --resource-group "$team_resource_group" --name "$team_identity_name" --location westeurope
+team_identity_id=$(az identity show --resource-group "$team_resource_group" --name "$team_identity_name" --query id -o tsv)
+team_principal_id=$(az identity show --resource-group "$team_resource_group" --name "$team_identity_name" --query principalId -o tsv)
+
+team_app_object_id=$(az ad app create --display-name f1-fantasy-team-recommendation \
+  --sign-in-audience AzureADMyOrg --query id -o tsv)
+team_api_client_id=$(az ad app show --id "$team_app_object_id" --query appId -o tsv)
+az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications/$team_app_object_id" \
+  --headers Content-Type=application/json --body "{
+    \"identifierUris\": [\"api://$team_api_client_id\"],
+    \"api\": {\"requestedAccessTokenVersion\": 2},
+    \"optionalClaims\": {\"accessToken\": [{\"name\": \"idtyp\"}]}
+  }"
+az ad sp create --id "$team_api_client_id"
+
+az functionapp config appsettings set --resource-group "$team_resource_group" \
+  --name f1-fantazy-bot-func --output none --settings \
+  F1_TEAM_ACCOUNT_FINGERPRINT="$F1_TEAM_ACCOUNT_FINGERPRINT" \
+  F1_TEAM_RECOMMENDATION_TENANT_ID="$team_tenant_id" \
+  F1_TEAM_RECOMMENDATION_API_CLIENT_ID="$team_api_client_id" \
+  F1_TEAM_RECOMMENDATION_RUNNER_PRINCIPAL_ID="$team_principal_id"
+```
+
+The Function allows the managed identity's principal ID at the recommendation
+route. The ACI template attaches that identity and configures its client ID
+for token acquisition. Neither the ACI identity nor the API registration needs
+a client secret for the call. The job's Fantasy and storage credentials continue
+to come from the existing Key Vault parameters.
+
 ## First manual run
 
-1. Deploy the bot Function with `botTeamRecommendation`. Set
-   `F1_TEAM_ACCOUNT_FINGERPRINT` in the Telegram Function App. The account
-   fingerprint is the SHA-256 hex digest of the
-   verified Fantasy sign-in response's `SocialId` as a string. Create a
-   function-level key for this endpoint and save it as
-   `f1-team-recommendation-function-key` in the existing Key Vault.
-2. Configure the job with the same account fingerprint, the target team
-   number in `F1_MANAGED_TEAM_NUMBER` (1–3), the exact `F1_MANAGED_TEAM_NAME` shown in the game, the endpoint
-   `F1_TEAM_RECOMMENDATION_URL`, and the function-specific
-   `F1_TEAM_RECOMMENDATION_KEY`. It also uses the existing
-   `F1_FANTASY_EMAIL`, `F1_FANTASY_PASSWORD`, and Azure Storage settings. Supply
-   secrets through the environment or Key Vault.
-3. During an editable window with current projections, run
-   `npm run manage:team -- --dry-run`. It validates the lineup and stages the
-   confirmation screen. Check the swaps, boost, cost cap, and penalty in its
-   output. For the first real save, set `F1_TEAM_WRITES_ENABLED=true` and run
-   `npm run manage:team -- --commit`. It recalculates from live inputs.
-4. Verify the roster and boost against the result after reload. A live attempt
+Deploy the bot Function and publish the API-data image. During an editable
+window with current projections, deploy the dedicated ACI with its default
+dry-run command. Creation can launch the job immediately. Use an immutable
+image digest for the pilot and fill in the verified bot fingerprint, the team
+number (1–3), and the exact team name shown in the game.
+
+```bash
+az deployment group create --resource-group f1-fantazy-bot \
+  --template-file infra/team-management/aci.json \
+  --parameters @infra/team-management/aci.parameters.json \
+  accountFingerprint="$F1_TEAM_ACCOUNT_FINGERPRINT" \
+  teamName="$F1_MANAGED_TEAM_NAME" teamNumber="$F1_MANAGED_TEAM_NUMBER" \
+  containerImage="$F1_TEAM_MANAGEMENT_IMAGE" \
+  recommendationApiClientId="$team_api_client_id" runnerIdentityResourceId="$team_identity_id" \
+  scheduled=false enableWrites=false
+```
+
+1. Review the team's swaps, boost, cost cap, and penalty in the dry-run output.
+2. For the first real save, rerun the ACI deployment with `enableWrites=true`
+   during the editable window. It recalculates from live inputs.
+3. Verify the roster and boost against the result after reload. A live attempt
    keeps a per-team Blob journal in `team-management/`. If a save is uncertain,
    compare the recorded target with the official team screen. Treat that
    round as requiring operator review and leave the journal available for
@@ -62,9 +105,8 @@ previous lineup, so a first-ever race without a baseline is skipped.
 
 ## Azure scheduling
 
-After the verified manual save, publish the API-data image and deploy the
-dedicated container. Use the immutable image digest for the pilot. The ACI
-deployment defaults to dry-run. Creation may launch the job immediately.
+After the verified manual save, redeploy the dedicated ACI with scheduled
+dry-run settings.
 
 ```bash
 az deployment group create --resource-group f1-fantazy-bot \
@@ -72,7 +114,9 @@ az deployment group create --resource-group f1-fantazy-bot \
   --parameters @infra/team-management/aci.parameters.json \
   accountFingerprint="$F1_TEAM_ACCOUNT_FINGERPRINT" \
   teamName="$F1_MANAGED_TEAM_NAME" teamNumber="$F1_MANAGED_TEAM_NUMBER" \
-  containerImage="$F1_TEAM_MANAGEMENT_IMAGE" scheduled=true enableWrites=false
+  containerImage="$F1_TEAM_MANAGEMENT_IMAGE" \
+  recommendationApiClientId="$team_api_client_id" runnerIdentityResourceId="$team_identity_id" \
+  scheduled=true enableWrites=false
 
 az deployment group create --resource-group f1-fantazy-bot \
   --template-file infra/team-management/scheduler.json \
