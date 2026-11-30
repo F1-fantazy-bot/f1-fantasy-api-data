@@ -55,6 +55,7 @@ async function _initialize() {
 
     context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
+      ...(process.env.F1_TEAM_MANAGEMENT === 'true' ? { serviceWorkers: 'block' } : {}),
       userAgent:
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     });
@@ -345,9 +346,10 @@ async function getUserGameDays(teamNo = 1) {
 }
 
 /** Get the user's team composition for a specific matchday */
-async function getUserTeam(teamNo = 1, matchdayId) {
+async function getUserTeam(teamNo = 1, matchdayId, { fresh = false } = {}) {
   // Path order is optType / teamNo / race / phase, as used by the F1 app.
-  return _apiGet(`/services/user/gameplay/${_guid()}/getteam/1/${teamNo}/${matchdayId}/1`);
+  const path = `/services/user/gameplay/${_guid()}/getteam/1/${teamNo}/${matchdayId}/1`;
+  return fresh ? _unwrap(await _apiGetRaw(path, { fresh })) : _apiGet(path);
 }
 
 /** Get the user's rank in a specific league (leagueType: global|private|team|driver|country) */
@@ -410,8 +412,9 @@ async function getLeagueLeaderboard(leagueId, teamNo = 1) {
 }
 
 /** Get web config (tourId, current matchday, etc.) */
-async function getWebConfig() {
-  return _apiGet('/feeds/v2/apps/web_config.json');
+async function getWebConfig({ fresh = false } = {}) {
+  const path = '/feeds/v2/apps/web_config.json';
+  return fresh ? _unwrap(await _apiGetRaw(path, { fresh })) : _apiGet(path);
 }
 
 /** Session fixtures include the race's base and carried-transfer allowances. */
@@ -424,10 +427,16 @@ function getSession() {
   return sessionData;
 }
 
+function getAuthenticatedPage() {
+  _guid();
+  return page;
+}
+
 module.exports = {
   init,
   close,
   getSession,
+  getAuthenticatedPage,
   getLeagues,
   getLeagueInfo,
   getLeagueLeaderboard,
