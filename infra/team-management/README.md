@@ -31,13 +31,13 @@ JS
 ## First manual run
 
 1. Deploy the bot Function with `botTeamRecommendation`. Set
-   `F1_TEAM_ACCOUNT_FINGERPRINT` and `F1_MANAGED_TEAM_NUMBER` in the Telegram
-   Function App. The account fingerprint is the SHA-256 hex digest of the
+   `F1_TEAM_ACCOUNT_FINGERPRINT` in the Telegram Function App. The account
+   fingerprint is the SHA-256 hex digest of the
    verified Fantasy sign-in response's `SocialId` as a string. Create a
    function-level key for this endpoint and save it as
    `f1-team-recommendation-function-key` in the existing Key Vault.
-2. Configure the job with the same account fingerprint and team number, the
-   exact `F1_MANAGED_TEAM_NAME` shown in the game, the endpoint
+2. Configure the job with the same account fingerprint, the target team
+   number in `F1_MANAGED_TEAM_NUMBER` (1–3), the exact `F1_MANAGED_TEAM_NAME` shown in the game, the endpoint
    `F1_TEAM_RECOMMENDATION_URL`, and the function-specific
    `F1_TEAM_RECOMMENDATION_KEY`. It also uses the existing
    `F1_FANTASY_EMAIL`, `F1_FANTASY_PASSWORD`, and Azure Storage settings. Supply
