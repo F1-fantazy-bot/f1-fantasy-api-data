@@ -54,7 +54,7 @@
     }
   },
   "variables": {
-    "aciStartUri": "[concat('https://management.azure.com/subscriptions/', parameters('subscriptionId'), '/resourceGroups/', parameters('aciResourceGroup'), '/providers/Microsoft.ContainerInstance/containerGroups/', parameters('containerGroupName'), '/start?api-version=2023-05-01')]",
+    "aciUri": "[concat('https://management.azure.com/subscriptions/', parameters('subscriptionId'), '/resourceGroups/', parameters('aciResourceGroup'), '/providers/Microsoft.ContainerInstance/containerGroups/', parameters('containerGroupName'))]",
     "calendarUri": "[concat('https://', parameters('calendarStorageAccountName'), '.blob.core.windows.net/f1-fantasy-scraper-json/jolpica/calendar.json')]"
   },
   "resources": [
@@ -80,8 +80,13 @@
             "Check_schedule": {
               "type": "Recurrence",
               "recurrence": {
-                "frequency": "Minute",
+                "frequency": "Week",
                 "interval": 1,
+                "schedule": {
+                  "weekDays": ["Friday", "Saturday"],
+                  "hours": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+                  "minutes": [0, 15, 30, 45]
+                },
                 "timeZone": "UTC"
               },
               "runtimeConfiguration": {
@@ -149,7 +154,7 @@
                   "type": "Query",
                   "inputs": {
                     "from": "@body('Map_Race_Locks')",
-                    "where": "@and(greaterOrEquals(item()['lockTicks'], add(ticks(outputs('Current_Time')), 8400000000)), lessOrEquals(item()['lockTicks'], add(ticks(outputs('Current_Time')), 9000000000)))"
+                    "where": "@and(greater(item()['lockTicks'], add(ticks(outputs('Current_Time')), 1200000000)), lessOrEquals(item()['lockTicks'], add(ticks(outputs('Current_Time')), 18000000000)))"
                   },
                   "runAfter": {
                     "Map_Race_Locks": [
@@ -161,20 +166,42 @@
                   "type": "If",
                   "expression": "@equals(length(body('Select_Upcoming_Lock')), 1)",
                   "actions": {
-                    "Start_Team_Management": {
+                    "Read_Team_Management_State": {
                       "type": "Http",
                       "inputs": {
-                        "method": "POST",
-                        "uri": "[variables('aciStartUri')]",
+                        "method": "GET",
+                        "uri": "[concat(variables('aciUri'), '?api-version=2023-05-01')]",
                         "authentication": {
                           "type": "ManagedServiceIdentity",
                           "audience": "https://management.azure.com/"
-                        },
-                        "retryPolicy": {
-                          "type": "none"
                         }
                       },
                       "runAfter": {}
+                    },
+                    "Check_Container_Is_Idle": {
+                      "type": "If",
+                      "expression": "@contains(createArray('Succeeded', 'Stopped', 'Failed'), body('Read_Team_Management_State')?['properties']?['instanceView']?['state'])",
+                      "actions": {
+                        "Start_Team_Management": {
+                          "type": "Http",
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "[concat(variables('aciUri'), '/start?api-version=2023-05-01')]",
+                            "authentication": {
+                              "type": "ManagedServiceIdentity",
+                              "audience": "https://management.azure.com/"
+                            },
+                            "retryPolicy": {
+                              "type": "none"
+                            }
+                          },
+                          "runAfter": {}
+                        }
+                      },
+                      "else": { "actions": {} },
+                      "runAfter": {
+                        "Read_Team_Management_State": ["Succeeded"]
+                      }
                     }
                   },
                   "else": {

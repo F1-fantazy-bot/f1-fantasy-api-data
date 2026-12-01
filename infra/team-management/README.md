@@ -132,8 +132,10 @@ that ACI. Redeploy the scheduler with `enableSchedule=true` after the grants
 propagate. Routine updates use the existing access grants.
 
 Verify the scheduled dry-run's UTC timing and output. Then redeploy the
-scheduled ACI with `enableWrites=true`. Do this outside the 15-minute start
-window. The worker starts calculating at lock minus ten minutes and treats
+scheduled ACI with `enableWrites=true`. Do this outside the 30-minute start
+window. The Logic App checks every 15 minutes on Fridays and Saturdays (UTC)
+and starts the idle ACI when lineup lock is 2–30 minutes away. The worker
+starts calculating at lock minus ten minutes and treats
 lock minus two minutes as the latest submit time. On sprint weekends, the
 lock is the earlier of sprint qualifying and Grand Prix qualifying. The
 runner verifies that timestamp against the official Fantasy schedule. The

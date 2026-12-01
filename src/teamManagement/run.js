@@ -92,7 +92,7 @@ async function runTeamManagement({
   if (!race) return { status: 'skipped', reason: 'off_season' };
   const timeLeft = () => race.lock - clock();
   const cutoff = 2 * MINUTE;
-  if (timeLeft() <= cutoff || (scheduled && timeLeft() > 15 * MINUTE)) {
+  if (timeLeft() <= cutoff || (scheduled && timeLeft() > 30 * MINUTE)) {
     return { status: 'skipped', reason: 'outside_run_window', race: race.name };
   }
 
