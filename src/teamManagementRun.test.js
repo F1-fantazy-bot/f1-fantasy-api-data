@@ -204,9 +204,13 @@ test('reads an overdrawn live transfer counter after a Final Fix archive', async
 
 test('retries delayed read-back without sending the save again', async () => {
   const { setup, writes, snap, proposal } = fixture();
+  const waits = [];
+  const wait = setup.wait;
+  setup.wait = async (ms) => { waits.push(ms); await wait(ms); };
   let reads = 0;
-  setup.game.readSaved = async () => ++reads === 1 ? snap.current : proposal.lineup;
+  setup.game.readSaved = async () => ++reads < 5 ? snap.current : proposal.lineup;
   assert.equal((await runTeamManagement({ ...setup, dryRun: false })).status, 'verified');
-  assert.equal(reads, 2);
+  assert.equal(reads, 5);
+  assert.deepEqual(waits, [1500, 5000, 15000, 30000]);
   assert.equal(writes.length, 1);
 });
