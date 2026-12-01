@@ -193,11 +193,11 @@
                 },
                 {
                   "name": "F1_TEAM_WRITES_ENABLED",
-                  "value": "[string(parameters('enableWrites'))]"
+                  "value": "[if(parameters('enableWrites'), 'true', 'false')]"
                 },
                 {
                   "name": "F1_TEAM_SCHEDULED_WRITES_ENABLED",
-                  "value": "[string(and(parameters('scheduled'), parameters('enableWrites')))]"
+                  "value": "[if(and(parameters('scheduled'), parameters('enableWrites')), 'true', 'false')]"
                 }
               ],
               "command": "[concat(createArray('node', 'src/manageTeam.js', if(parameters('enableWrites'), '--commit', '--dry-run')), if(parameters('scheduled'), createArray('--scheduled'), json('[]')))]"
