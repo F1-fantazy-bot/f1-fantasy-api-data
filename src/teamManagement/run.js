@@ -145,11 +145,11 @@ async function runTeamManagement({
       // A response failure can occur after the game has committed the edit.
     }
 
-    // F1 can return the previous lineup immediately after confirming. Retry
-    // reads only and leave the submission record in place until verified.
+    // F1 can return the previous lineup after confirming. Back off between
+    // reads and leave the submission record in place until verified.
     let verified = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt) await wait(1500);
+    for (const delay of [0, 1500, 5000, 15000, 30000]) {
+      if (delay) await wait(delay);
       const saved = await game.readSaved(race, target).catch(() => null);
       verified = validLineup(saved) && lineupKey(saved) === lineupKey(proposal.lineup);
       if (verified) break;
