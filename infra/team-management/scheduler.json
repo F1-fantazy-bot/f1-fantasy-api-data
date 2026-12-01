@@ -85,7 +85,7 @@
                 "schedule": {
                   "weekDays": ["Friday", "Saturday"],
                   "hours": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
-                  "minutes": [0, 15, 30, 45]
+                  "minutes": [45]
                 },
                 "timeZone": "UTC"
               },
@@ -149,7 +149,7 @@
                   "type": "Query",
                   "inputs": {
                     "from": "@body('Filter_Races_With_Lock')",
-                    "where": "@and(greater(ticks(concat(item()['session']['date'], 'T', item()['session']['time'])), add(ticks(outputs('Current_Time')), 1200000000)), lessOrEquals(ticks(concat(item()['session']['date'], 'T', item()['session']['time'])), add(ticks(outputs('Current_Time')), 18000000000)))"
+                    "where": "@and(greater(ticks(concat(item()['session']['date'], 'T', item()['session']['time'])), add(ticks(outputs('Current_Time')), 1200000000)), lessOrEquals(ticks(concat(item()['session']['date'], 'T', item()['session']['time'])), add(ticks(outputs('Current_Time')), 36000000000)))"
                   },
                   "runAfter": {
                     "Filter_Races_With_Lock": ["Succeeded"]

@@ -90,7 +90,7 @@ async function runTeamManagement({
   if (!race) return { status: 'skipped', reason: 'off_season' };
   const timeLeft = () => race.lock - clock();
   const cutoff = 2 * MINUTE;
-  if (timeLeft() <= cutoff || (scheduled && timeLeft() > 30 * MINUTE)) {
+  if (timeLeft() <= cutoff || (scheduled && timeLeft() > 60 * MINUTE)) {
     return { status: 'skipped', reason: 'outside_run_window', race: race.name };
   }
 
@@ -99,10 +99,8 @@ async function runTeamManagement({
     const prior = await journal.read(key);
     if (prior?.status === 'verified') return { status: 'already_verified', race: race.name };
     requireState(prior?.status !== 'submitted' && prior?.status !== 'uncertain', 'previous_save_requires_reconciliation');
+    requireState(timeLeft() > cutoff, 'deadline_cutoff');
     await game.open(race, target);
-    if (scheduled && timeLeft() > 10 * MINUTE) {
-      await wait(timeLeft() - 10 * MINUTE);
-    }
     requireState(timeLeft() > cutoff, 'deadline_cutoff');
     const before = await game.state(race, target);
     verifyState(before, target, race);

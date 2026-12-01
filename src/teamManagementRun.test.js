@@ -49,15 +49,15 @@ test('dry-run stages an exact draft and keeps writes disabled', async () => {
   assert.equal(journal.size, 0);
 });
 
-test('scheduled run calculates at T-10, journals before Save, and verifies once', async () => {
+test('scheduled run calculates immediately inside the hour, journals before Save, and verifies once', async () => {
   const { setup, writes, journal, log, setNow } = fixture();
   const options = { ...setup, dryRun: false, scheduled: true };
-  setNow('2026-12-05T13:29:59Z');
+  setNow('2026-12-05T12:59:59Z');
   assert.equal((await runTeamManagement(options)).reason, 'outside_run_window');
   assert.equal(writes.length, 0);
-  setNow('2026-12-05T13:30:00Z');
+  setNow('2026-12-05T13:45:00Z');
   assert.equal((await runTeamManagement(options)).status, 'verified');
-  assert.deepEqual(log, ['2026-12-05T13:50:00.000Z', 'submitted', 'clicked', 'verified']);
+  assert.deepEqual(log, ['2026-12-05T13:45:00.000Z', 'submitted', 'clicked', 'verified']);
   assert.equal((await runTeamManagement(options)).status, 'already_verified');
   assert.equal(writes.length, 1);
   assert.equal(journal.get('2026:1').status, 'verified');
