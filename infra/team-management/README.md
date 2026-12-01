@@ -134,5 +134,7 @@ propagate. Routine updates use the existing access grants.
 Verify the scheduled dry-run's UTC timing and output. Then redeploy the
 scheduled ACI with `enableWrites=true`. Do this outside the 15-minute start
 window. The worker starts calculating at lock minus ten minutes and treats
-lock minus two minutes as the latest submit time. The scheduler can be
-disabled independently of the manual command.
+lock minus two minutes as the latest submit time. On sprint weekends, the
+lock is the earlier of sprint qualifying and Grand Prix qualifying. The
+runner verifies that timestamp against the official Fantasy schedule. The
+scheduler can be disabled independently of the manual command.

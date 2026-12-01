@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runTeamManagement, selectRace } = require('./teamManagement/run');
 const { parseConfirmation, matchesSubmission } = require('./teamManagement/browser');
+const { fingerprint, matchesTeamName, officialFixture, readTeamState } = require('./teamManagement/teamState');
 
 function fixture() {
   let now = Date.parse('2026-12-05T13:45:00Z');
@@ -98,11 +99,32 @@ test('cutoff, active chip, changed roster, and mismatched site penalty prevent S
   });
 });
 
-test('selects Sprint instead of qualifying and skips the off-season', () => {
+test('selects the earliest qualifying session on a sprint weekend', () => {
   const { calendar, race } = fixture();
   race.Sprint = { date: '2026-12-05', time: '10:00:00Z' };
-  assert.equal(selectRace(calendar, Date.parse('2026-12-05T09:50:00Z')).lockAt, '2026-12-05T10:00:00.000Z');
+  const now = Date.parse('2026-12-04T13:50:00Z');
+  assert.throws(() => selectRace(calendar, now), /unknown_team_lock/);
+  race.SprintQualifying = { date: '2026-12-04', time: '14:00:00Z' };
+  assert.equal(selectRace(calendar, now).lockAt, '2026-12-04T14:00:00.000Z');
+  race.SprintShootout = race.SprintQualifying;
+  delete race.SprintQualifying;
+  assert.equal(selectRace(calendar, now).lockAt, '2026-12-04T14:00:00.000Z');
+  race.Qualifying = { date: '2026-12-04', time: '13:00:00Z' };
+  assert.equal(selectRace(calendar, now).lockAt, '2026-12-04T13:00:00.000Z');
   assert.equal(selectRace(calendar, Date.parse('2026-12-20T10:00:00Z')), null);
+});
+
+test('official sprint fixture must confirm the earliest qualifying lock', () => {
+  const sprintQualifying = { SessionType: 'Sprint Qualifying', GamedayId: 2,
+    SessionStartDateISO8601: '2026-12-04T14:00:00Z', IsPostponed: 0, IsLive: 0, MatchStatus: '1' };
+  const sprint = { ...sprintQualifying, SessionType: 'Sprint', SessionStartDateISO8601: '2026-12-05T10:00:00Z' };
+  const qualifying = { ...sprintQualifying, SessionType: 'Qualifying', SessionStartDateISO8601: '2026-12-05T14:00:00Z' };
+  const schedule = { fixtures: [qualifying, sprint, sprintQualifying] };
+  const race = { round: 2, sprint: true, lock: Date.parse(sprintQualifying.SessionStartDateISO8601) };
+  assert.equal(officialFixture(schedule, race), sprintQualifying);
+  assert.throws(() => officialFixture(schedule, { ...race, lock: Date.parse(sprint.SessionStartDateISO8601) }),
+    /official_deadline_mismatch/);
+  assert.throws(() => officialFixture({ fixtures: [qualifying, sprint] }, race), /official_deadline_mismatch/);
 });
 
 test('reads the signed-in confirmation format including the cumulative penalty', () => {
@@ -142,10 +164,41 @@ test('unchanged plans skip staging and a boost-only plan can be saved', async ()
 
 
 test('matches the encoded F1 API team name with the configured display name', () => {
-  const { matchesTeamName } = require('./teamManagement/teamState');
   assert.equal(matchesTeamName('the%20best%20bot', 'the best bot'), true);
   assert.equal(matchesTeamName('the%20best%20bot%202', 'the best bot'), false);
   assert.equal(matchesTeamName(undefined, 'the best bot'), false);
+});
+
+test('reads an overdrawn live transfer counter after a Final Fix archive', async () => {
+  const lockAt = '2026-12-05T14:00:00.000Z';
+  const race = { round: 3, season: 2026, lock: Date.parse(lockAt), lockAt };
+  const target = { teamNo: 1, teamName: 'Bot', account: fingerprint('123') };
+  const drivers = ['1', '2', '3', '4', '5', '6', '7'];
+  const constructors = ['10', '11'];
+  const roster = new Map([...drivers.map((id) => [id, { kind: 'driver' }]),
+    ...constructors.map((id) => [id, { kind: 'constructor' }])]);
+  const original = [...drivers.slice(0, 5), ...constructors];
+  const current = [...drivers.slice(2), ...constructors];
+  const playerRows = (ids) => ids.map((id) => ({ id }));
+  const team = { teamno: 1, teamname: 'Bot', boosterid: 0, capplayerid: 3, usersubs: 2,
+    gd_initial_team: original, playerid: playerRows(current),
+    team_info: { userSubsleft: -1, maxTeambal: 100, teamVal: 99 } };
+  const previous = { teamno: 1, boosterid: 5, playerid: playerRows([...original, '6']) };
+  const api = {
+    getSession: () => ({ SocialId: '123' }),
+    getRaceSchedule: async () => ({ fixtures: [{ GamedayId: 3, SessionType: 'Qualifying',
+      SessionStartDateISO8601: lockAt, IsPostponed: 0, IsLive: 0, MatchStatus: '1' }] }),
+    getWebConfig: async () => ({ constraints: { GamedayId: 3 } }),
+    getUserTeam: async (_, round) => ({ mdid: round, userTeam: [round === 3 ? team : previous] }),
+  };
+  const read = () => readTeamState({ api, roster, race, target, editorReady: async () => true });
+  const result = await read();
+  assert.equal(result.transferAllowance, 1);
+  assert.deepEqual(result.previous.drivers, drivers.slice(0, 5));
+  team.team_info.userSubsleft = -3;
+  await assert.rejects(read(), /transfer_allowance_mismatch/);
+  previous.teamno = 2;
+  await assert.rejects(read(), /unverified_team_matchday/);
 });
 
 

@@ -33,10 +33,13 @@ function selectRace(document, now) {
     Number.isFinite(startOf(race))), 'invalid_calendar');
   const race = [...races].sort((a, b) => startOf(a) - startOf(b)).find((entry) => startOf(entry) > now);
   if (!race) return null;
-  const lock = startOf(race.Sprint || race.Qualifying);
+  const sprintQualifying = race.SprintQualifying ?? race.SprintShootout;
+  const sprint = Boolean(race.Sprint || sprintQualifying);
+  const qualifying = startOf(race.Qualifying);
+  const lock = sprint ? Math.min(qualifying, startOf(sprintQualifying)) : qualifying;
   requireState(Number.isFinite(lock) && lock < startOf(race), 'unknown_team_lock');
   return { season: year, round: Number(race.round), name: race.raceName,
-    sprint: Boolean(race.Sprint), lockAt: new Date(lock).toISOString(), lock };
+    sprint, lockAt: new Date(lock).toISOString(), lock };
 }
 
 function validLineup(lineup, boostRequired = true) {
