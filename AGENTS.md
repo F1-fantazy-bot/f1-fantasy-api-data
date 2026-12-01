@@ -511,3 +511,9 @@ as known; the bot displays them as Usage unavailable. Never automatically start 
 production scraper to populate markers. Read-only local validation on 2026-11-02
 checked 22 distinct teams: 22 known, zero unknown, zero failures. All notifications
 were disabled and no uploads were attempted.
+
+## Bot-account team management
+
+The dedicated `manage:team` command reuses the Fantasy login and calls the bot's
+calculation-only Azure Function. Its manual and scheduled deployments and
+write verification are documented in [the team management runbook](infra/team-management/README.md).

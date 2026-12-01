@@ -1,0 +1,308 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "logicAppName": {
+      "type": "string",
+      "defaultValue": "f1-fantasy-team-management-scheduler",
+      "metadata": {
+        "description": "Name of the runner Logic App resource."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Azure region for the Logic App."
+      }
+    },
+    "subscriptionId": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure subscription ID where the ACI resource lives."
+      }
+    },
+    "aciResourceGroup": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource group containing the ACI container group."
+      }
+    },
+    "containerGroupName": {
+      "type": "string",
+      "defaultValue": "f1-fantasy-team-management-aci",
+      "metadata": {
+        "description": "Name of the ACI container group to start."
+      }
+    },
+    "telegramBotToken": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Telegram bot token used to post Logic App failure notifications."
+      }
+    },
+    "calendarStorageAccountName": {
+      "type": "string"
+    },
+    "enableSchedule": {
+      "type": "bool",
+      "defaultValue": false
+    },
+    "grantCalendarReader": {
+      "type": "bool",
+      "defaultValue": false
+    }
+  },
+  "variables": {
+    "aciStartUri": "[concat('https://management.azure.com/subscriptions/', parameters('subscriptionId'), '/resourceGroups/', parameters('aciResourceGroup'), '/providers/Microsoft.ContainerInstance/containerGroups/', parameters('containerGroupName'), '/start?api-version=2023-05-01')]",
+    "calendarUri": "[concat('https://', parameters('calendarStorageAccountName'), '.blob.core.windows.net/f1-fantasy-scraper-json/jolpica/calendar.json')]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Logic/workflows",
+      "apiVersion": "2019-05-01",
+      "name": "[parameters('logicAppName')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "state": "[if(parameters('enableSchedule'), 'Enabled', 'Disabled')]",
+        "definition": {
+          "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "telegramBotToken": {
+              "type": "SecureString"
+            }
+          },
+          "triggers": {
+            "Check_schedule": {
+              "type": "Recurrence",
+              "recurrence": {
+                "frequency": "Minute",
+                "interval": 1,
+                "timeZone": "UTC"
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "runs": 1
+                }
+              }
+            }
+          },
+          "actions": {
+            "Try": {
+              "type": "Scope",
+              "actions": {
+                "Current_Time": {
+                  "type": "Compose",
+                  "inputs": "@utcNow()",
+                  "runAfter": {}
+                },
+                "Read_Calendar": {
+                  "type": "Http",
+                  "inputs": {
+                    "method": "GET",
+                    "uri": "[variables('calendarUri')]",
+                    "headers": {
+                      "x-ms-version": "2023-11-03",
+                      "x-ms-date": "@formatDateTime(utcNow(), 'r')"
+                    },
+                    "authentication": {
+                      "type": "ManagedServiceIdentity",
+                      "audience": "https://storage.azure.com/"
+                    }
+                  },
+                  "runAfter": {}
+                },
+                "Filter_Races_With_Qualifying": {
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Read_Calendar')['MRData']['RaceTable']['Races']",
+                    "where": "@and(equals(item()?['season'], formatDateTime(outputs('Current_Time'), 'yyyy')), not(empty(item()?['Qualifying']?['date'])), not(empty(item()?['Qualifying']?['time'])), or(and(equals(item()?['Sprint'], null), equals(coalesce(item()?['SprintQualifying'], item()?['SprintShootout']), null)), and(not(empty(coalesce(item()?['SprintQualifying'], item()?['SprintShootout'])?['date'])), not(empty(coalesce(item()?['SprintQualifying'], item()?['SprintShootout'])?['time'])))))"
+                  },
+                  "runAfter": {
+                    "Read_Calendar": [
+                      "Succeeded"
+                    ],
+                    "Current_Time": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Map_Race_Locks": {
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@body('Filter_Races_With_Qualifying')",
+                    "select": {
+                      "lockTicks": "@min(ticks(concat(item()?['Qualifying']?['date'], 'T', item()?['Qualifying']?['time'])), ticks(concat(coalesce(coalesce(item()?['SprintQualifying'], item()?['SprintShootout']), item()?['Qualifying'])?['date'], 'T', coalesce(coalesce(item()?['SprintQualifying'], item()?['SprintShootout']), item()?['Qualifying'])?['time'])))"
+                    }
+                  },
+                  "runAfter": {
+                    "Filter_Races_With_Qualifying": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Select_Upcoming_Lock": {
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Map_Race_Locks')",
+                    "where": "@and(greaterOrEquals(item()['lockTicks'], add(ticks(outputs('Current_Time')), 8400000000)), lessOrEquals(item()['lockTicks'], add(ticks(outputs('Current_Time')), 9000000000)))"
+                  },
+                  "runAfter": {
+                    "Map_Race_Locks": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Check_Lock_Window": {
+                  "type": "If",
+                  "expression": "@equals(length(body('Select_Upcoming_Lock')), 1)",
+                  "actions": {
+                    "Start_Team_Management": {
+                      "type": "Http",
+                      "inputs": {
+                        "method": "POST",
+                        "uri": "[variables('aciStartUri')]",
+                        "authentication": {
+                          "type": "ManagedServiceIdentity",
+                          "audience": "https://management.azure.com/"
+                        },
+                        "retryPolicy": {
+                          "type": "none"
+                        }
+                      },
+                      "runAfter": {}
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  },
+                  "runAfter": {
+                    "Select_Upcoming_Lock": [
+                      "Succeeded"
+                    ]
+                  }
+                }
+              },
+              "runAfter": {}
+            },
+            "Notify_Log_Channel_On_Failure": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@{concat('https://api.telegram.org/bot', parameters('telegramBotToken'), '/sendMessage')}",
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "body": {
+                  "chat_id": -1002298860617,
+                  "text": "@{concat('\ud83d\udea8 Logic App ', workflow().name, ' failed\n\nRun: ', workflow().run.name, '\nTime (UTC): ', utcNow(), '\n\nFailed actions:\n', take(string(result('Try')), 3500))}"
+                }
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
+              },
+              "runAfter": {
+                "Try": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            },
+            "Notify_Errors_Channel_On_Failure": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@{concat('https://api.telegram.org/bot', parameters('telegramBotToken'), '/sendMessage')}",
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "body": {
+                  "chat_id": -5167373779,
+                  "text": "@{concat('\ud83d\udea8 Logic App ', workflow().name, ' failed\n\nRun: ', workflow().run.name, '\nTime (UTC): ', utcNow(), '\n\nFailed actions:\n', take(string(result('Try')), 3500))}"
+                }
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
+              },
+              "runAfter": {
+                "Try": [
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            },
+            "Terminate_Run_As_Failed": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "code": "LogicAppScopeFailed",
+                  "message": "Try scope failed; see Notify_* action outputs for details."
+                }
+              },
+              "runAfter": {
+                "Notify_Log_Channel_On_Failure": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ],
+                "Notify_Errors_Channel_On_Failure": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": {
+          "telegramBotToken": {
+            "value": "[parameters('telegramBotToken')]"
+          }
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "condition": "[parameters('grantCalendarReader')]",
+      "name": "[guid(concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json'), resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+      "scope": "[concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+        "principalId": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'Full').identity.principalId]",
+        "principalType": "ServicePrincipal"
+      }
+    }
+  ],
+  "outputs": {
+    "logicAppResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
+    },
+    "logicAppPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'Full').identity.principalId]",
+      "metadata": {
+        "description": "Assign this principal Contributor role on the ACI resource scope."
+      }
+    }
+  }
+}

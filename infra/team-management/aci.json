@@ -1,0 +1,223 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "containerGroupName": {
+      "type": "string",
+      "defaultValue": "f1-fantasy-team-management-aci",
+      "metadata": {
+        "description": "Name of the Azure Container Instance container group."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Azure region for the container group."
+      }
+    },
+    "containerImage": {
+      "type": "string",
+      "defaultValue": "f1fantasyacr.azurecr.io/f1-fantasy-api-data:latest",
+      "metadata": {
+        "description": "Container image to run in ACI."
+      }
+    },
+    "cpu": {
+      "type": "string",
+      "defaultValue": "1",
+      "metadata": {
+        "description": "Number of vCPUs assigned to the container."
+      }
+    },
+    "memoryInGb": {
+      "type": "string",
+      "defaultValue": "1.5",
+      "metadata": {
+        "description": "Amount of memory (GB) assigned to the container."
+      }
+    },
+    "acrServer": {
+      "type": "string",
+      "defaultValue": "f1fantasyacr.azurecr.io",
+      "metadata": {
+        "description": "Azure Container Registry login server."
+      }
+    },
+    "acrUsername": {
+      "type": "string",
+      "defaultValue": "f1fantasyacr",
+      "metadata": {
+        "description": "Azure Container Registry username."
+      }
+    },
+    "acrPassword": {
+      "type": "secureString",
+      "metadata": {
+        "description": "Azure Container Registry password."
+      }
+    },
+    "azureStorageConnectionString": {
+      "type": "secureString",
+      "metadata": {
+        "description": "Azure Storage connection string used by the app."
+      }
+    },
+    "azureStorageContainerName": {
+      "type": "string",
+      "defaultValue": "f1-fantasy-scraper-json",
+      "metadata": {
+        "description": "Container for the calendar and team write journal."
+      }
+    },
+    "telegramBotToken": {
+      "type": "secureString",
+      "metadata": {
+        "description": "Telegram bot token for status notifications."
+      }
+    },
+    "f1FantasyEmail": {
+      "type": "secureString",
+      "metadata": {
+        "description": "F1 Fantasy account email for login."
+      }
+    },
+    "f1FantasyPassword": {
+      "type": "secureString",
+      "metadata": {
+        "description": "F1 Fantasy account password for login."
+      }
+    },
+    "accountFingerprint": {
+      "type": "string"
+    },
+    "teamName": {
+      "type": "string"
+    },
+    "teamNumber": {
+      "type": "int",
+      "allowedValues": [
+        1,
+        2,
+        3
+      ]
+    },
+    "recommendationUrl": {
+      "type": "string"
+    },
+    "recommendationApiClientId": {
+      "type": "string"
+    },
+    "runnerIdentityResourceId": {
+      "type": "string"
+    },
+    "enableWrites": {
+      "type": "bool",
+      "defaultValue": false
+    },
+    "scheduled": {
+      "type": "bool",
+      "defaultValue": false
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ContainerInstance/containerGroups",
+      "apiVersion": "2023-05-01",
+      "name": "[parameters('containerGroupName')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[parameters('runnerIdentityResourceId')]": {}
+        }
+      },
+      "properties": {
+        "osType": "Linux",
+        "restartPolicy": "Never",
+        "containers": [
+          {
+            "name": "[parameters('containerGroupName')]",
+            "properties": {
+              "image": "[parameters('containerImage')]",
+              "resources": {
+                "requests": {
+                  "cpu": "[json(parameters('cpu'))]",
+                  "memoryInGB": "[json(parameters('memoryInGb'))]"
+                }
+              },
+              "environmentVariables": [
+                {
+                  "name": "AZURE_STORAGE_CONTAINER_NAME",
+                  "value": "[parameters('azureStorageContainerName')]"
+                },
+                {
+                  "name": "AZURE_STORAGE_CONNECTION_STRING",
+                  "secureValue": "[parameters('azureStorageConnectionString')]"
+                },
+                {
+                  "name": "TELEGRAM_BOT_TOKEN",
+                  "secureValue": "[parameters('telegramBotToken')]"
+                },
+                {
+                  "name": "F1_FANTASY_EMAIL",
+                  "secureValue": "[parameters('f1FantasyEmail')]"
+                },
+                {
+                  "name": "F1_FANTASY_PASSWORD",
+                  "secureValue": "[parameters('f1FantasyPassword')]"
+                },
+                {
+                  "name": "F1_TEAM_ACCOUNT_FINGERPRINT",
+                  "value": "[parameters('accountFingerprint')]"
+                },
+                {
+                  "name": "F1_MANAGED_TEAM_NAME",
+                  "value": "[parameters('teamName')]"
+                },
+                {
+                  "name": "F1_MANAGED_TEAM_NUMBER",
+                  "value": "[string(parameters('teamNumber'))]"
+                },
+                {
+                  "name": "F1_TEAM_RECOMMENDATION_URL",
+                  "value": "[parameters('recommendationUrl')]"
+                },
+                {
+                  "name": "F1_TEAM_RECOMMENDATION_API_CLIENT_ID",
+                  "value": "[parameters('recommendationApiClientId')]"
+                },
+                {
+                  "name": "F1_TEAM_RECOMMENDATION_RUNNER_CLIENT_ID",
+                  "value": "[reference(parameters('runnerIdentityResourceId'), '2023-01-31').clientId]"
+                },
+                {
+                  "name": "F1_TEAM_WRITES_ENABLED",
+                  "value": "[string(parameters('enableWrites'))]"
+                },
+                {
+                  "name": "F1_TEAM_SCHEDULED_WRITES_ENABLED",
+                  "value": "[string(and(parameters('scheduled'), parameters('enableWrites')))]"
+                }
+              ],
+              "command": "[concat(createArray('node', 'src/manageTeam.js', if(parameters('enableWrites'), '--commit', '--dry-run')), if(parameters('scheduled'), createArray('--scheduled'), json('[]')))]"
+            }
+          }
+        ],
+        "imageRegistryCredentials": [
+          {
+            "server": "[parameters('acrServer')]",
+            "username": "[parameters('acrUsername')]",
+            "password": "[parameters('acrPassword')]"
+          }
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "containerGroupResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.ContainerInstance/containerGroups', parameters('containerGroupName'))]"
+    }
+  }
+}
