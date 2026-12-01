@@ -36,17 +36,13 @@ function readLineup(data, playerCatalog) {
 }
 
 function officialFixture(schedule, race) {
+  const fixtureName = race.sprint ? 'Sprint' : 'Qualifying';
   const list = (schedule?.Data || schedule)?.fixtures;
-  const matches = list?.filter((item) => Number(item.GamedayId) === race.round &&
-    ['Qualifying', 'Sprint Qualifying'].includes(item.SessionType));
-  const starts = matches?.map((item) => Date.parse(item.SessionStartDateISO8601));
-  requireState(matches?.length === (race.sprint ? 2 : 1) &&
-    matches.some((item) => item.SessionType === 'Qualifying') &&
-    new Set(matches.map((item) => item.SessionType)).size === matches.length &&
-    Math.min(...starts) === race.lock, 'official_deadline_mismatch');
-  const fixture = matches[starts.indexOf(race.lock)];
-  requireState(fixture.IsPostponed === 0 && fixture.IsLive === 0 &&
-    ['0', '1'].includes(fixture.MatchStatus), 'official_deadline_mismatch');
+  const matches = list?.filter((item) => Number(item.GamedayId) === race.round && item.SessionType === fixtureName);
+  const fixture = matches?.[0];
+  requireState(matches?.length === 1 && fixture.IsPostponed === 0 && fixture.IsLive === 0 &&
+    ['0', '1'].includes(fixture.MatchStatus) &&
+    Date.parse(fixture.SessionStartDateISO8601) === race.lock, 'official_deadline_mismatch');
   return fixture;
 }
 

@@ -33,10 +33,8 @@ function selectRace(document, now) {
     Number.isFinite(startOf(race))), 'invalid_calendar');
   const race = [...races].sort((a, b) => startOf(a) - startOf(b)).find((entry) => startOf(entry) > now);
   if (!race) return null;
-  const sprintQualifying = race.SprintQualifying ?? race.SprintShootout;
-  const sprint = Boolean(race.Sprint || sprintQualifying);
-  const qualifying = startOf(race.Qualifying);
-  const lock = sprint ? Math.min(qualifying, startOf(sprintQualifying)) : qualifying;
+  const sprint = Boolean(race.Sprint || race.SprintQualifying || race.SprintShootout);
+  const lock = startOf(sprint ? race.Sprint : race.Qualifying);
   requireState(Number.isFinite(lock) && lock < startOf(race), 'unknown_team_lock');
   return { season: year, round: Number(race.round), name: race.raceName,
     sprint, lockAt: new Date(lock).toISOString(), lock };
@@ -92,7 +90,7 @@ async function runTeamManagement({
   if (!race) return { status: 'skipped', reason: 'off_season' };
   const timeLeft = () => race.lock - clock();
   const cutoff = 2 * MINUTE;
-  if (timeLeft() <= cutoff || (scheduled && timeLeft() > 15 * MINUTE)) {
+  if (timeLeft() <= cutoff || (scheduled && timeLeft() > 60 * MINUTE)) {
     return { status: 'skipped', reason: 'outside_run_window', race: race.name };
   }
 
@@ -101,10 +99,8 @@ async function runTeamManagement({
     const prior = await journal.read(key);
     if (prior?.status === 'verified') return { status: 'already_verified', race: race.name };
     requireState(prior?.status !== 'submitted' && prior?.status !== 'uncertain', 'previous_save_requires_reconciliation');
+    requireState(timeLeft() > cutoff, 'deadline_cutoff');
     await game.open(race, target);
-    if (scheduled && timeLeft() > 10 * MINUTE) {
-      await wait(timeLeft() - 10 * MINUTE);
-    }
     requireState(timeLeft() > cutoff, 'deadline_cutoff');
     const before = await game.state(race, target);
     verifyState(before, target, race);
