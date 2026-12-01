@@ -121,45 +121,38 @@
                   },
                   "runAfter": {}
                 },
-                "Filter_Races_With_Qualifying": {
-                  "type": "Query",
-                  "inputs": {
-                    "from": "@body('Read_Calendar')['MRData']['RaceTable']['Races']",
-                    "where": "@and(equals(item()?['season'], formatDateTime(outputs('Current_Time'), 'yyyy')), not(empty(item()?['Qualifying']?['date'])), not(empty(item()?['Qualifying']?['time'])), or(and(equals(item()?['Sprint'], null), equals(coalesce(item()?['SprintQualifying'], item()?['SprintShootout']), null)), and(not(empty(coalesce(item()?['SprintQualifying'], item()?['SprintShootout'])?['date'])), not(empty(coalesce(item()?['SprintQualifying'], item()?['SprintShootout'])?['time'])))))"
-                  },
-                  "runAfter": {
-                    "Read_Calendar": [
-                      "Succeeded"
-                    ],
-                    "Current_Time": [
-                      "Succeeded"
-                    ]
-                  }
-                },
-                "Map_Race_Locks": {
+                "Map_Lock_Sessions": {
                   "type": "Select",
                   "inputs": {
-                    "from": "@body('Filter_Races_With_Qualifying')",
+                    "from": "@body('Read_Calendar')['MRData']['RaceTable']['Races']",
                     "select": {
-                      "lockTicks": "@min(ticks(concat(item()?['Qualifying']?['date'], 'T', item()?['Qualifying']?['time'])), ticks(concat(coalesce(coalesce(item()?['SprintQualifying'], item()?['SprintShootout']), item()?['Qualifying'])?['date'], 'T', coalesce(coalesce(item()?['SprintQualifying'], item()?['SprintShootout']), item()?['Qualifying'])?['time'])))"
+                      "season": "@item()?['season']",
+                      "session": "@if(equals(coalesce(item()?['Sprint'], item()?['SprintQualifying'], item()?['SprintShootout']), null), item()?['Qualifying'], item()?['Sprint'])"
                     }
                   },
                   "runAfter": {
-                    "Filter_Races_With_Qualifying": [
-                      "Succeeded"
-                    ]
+                    "Read_Calendar": ["Succeeded"]
+                  }
+                },
+                "Filter_Races_With_Lock": {
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Map_Lock_Sessions')",
+                    "where": "@and(equals(item()?['season'], formatDateTime(outputs('Current_Time'), 'yyyy')), not(empty(item()?['session']?['date'])), not(empty(item()?['session']?['time'])))"
+                  },
+                  "runAfter": {
+                    "Map_Lock_Sessions": ["Succeeded"],
+                    "Current_Time": ["Succeeded"]
                   }
                 },
                 "Select_Upcoming_Lock": {
                   "type": "Query",
                   "inputs": {
-                    "from": "@body('Map_Race_Locks')",
-                    "where": "@and(greater(item()['lockTicks'], add(ticks(outputs('Current_Time')), 1200000000)), lessOrEquals(item()['lockTicks'], add(ticks(outputs('Current_Time')), 18000000000)))"
+                    "from": "@body('Filter_Races_With_Lock')",
+                    "where": "@and(greater(ticks(concat(item()['session']['date'], 'T', item()['session']['time'])), add(ticks(outputs('Current_Time')), 1200000000)), lessOrEquals(ticks(concat(item()['session']['date'], 'T', item()['session']['time'])), add(ticks(outputs('Current_Time')), 18000000000)))"
                   },
                   "runAfter": {
-                    "Map_Race_Locks": [
-                      "Succeeded"
-                    ]
+                    "Filter_Races_With_Lock": ["Succeeded"]
                   }
                 },
                 "Check_Lock_Window": {

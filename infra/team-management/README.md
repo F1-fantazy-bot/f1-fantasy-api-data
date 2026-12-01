@@ -136,7 +136,7 @@ scheduled ACI with `enableWrites=true`. Do this outside the 30-minute start
 window. The Logic App checks every 15 minutes on Fridays and Saturdays (UTC)
 and starts the idle ACI when lineup lock is 2–30 minutes away. The worker
 starts calculating at lock minus ten minutes and treats
-lock minus two minutes as the latest submit time. On sprint weekends, the
-lock is the earlier of sprint qualifying and Grand Prix qualifying. The
-runner verifies that timestamp against the official Fantasy schedule. The
+lock minus two minutes as the latest submit time. The lock is Sprint start
+on sprint weekends and qualifying start on regular weekends. The runner
+verifies that timestamp against the official Fantasy schedule. The
 scheduler can be disabled independently of the manual command.

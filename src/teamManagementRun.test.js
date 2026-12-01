@@ -103,32 +103,31 @@ test('cutoff, active chip, changed roster, and mismatched site penalty prevent S
   });
 });
 
-test('selects the earliest qualifying session on a sprint weekend', () => {
+test('uses Sprint start on sprint weekends and qualifying on regular weekends', () => {
   const { calendar, race } = fixture();
-  race.Sprint = { date: '2026-12-05', time: '10:00:00Z' };
   const now = Date.parse('2026-12-04T13:50:00Z');
-  assert.throws(() => selectRace(calendar, now), /unknown_team_lock/);
+  assert.equal(selectRace(calendar, now).lockAt, '2026-12-05T14:00:00.000Z');
   race.SprintQualifying = { date: '2026-12-04', time: '14:00:00Z' };
-  assert.equal(selectRace(calendar, now).lockAt, '2026-12-04T14:00:00.000Z');
+  assert.throws(() => selectRace(calendar, now), /unknown_team_lock/);
+  race.Sprint = { date: '2026-12-05', time: '10:00:00Z' };
+  assert.equal(selectRace(calendar, now).lockAt, '2026-12-05T10:00:00.000Z');
   race.SprintShootout = race.SprintQualifying;
   delete race.SprintQualifying;
-  assert.equal(selectRace(calendar, now).lockAt, '2026-12-04T14:00:00.000Z');
-  race.Qualifying = { date: '2026-12-04', time: '13:00:00Z' };
-  assert.equal(selectRace(calendar, now).lockAt, '2026-12-04T13:00:00.000Z');
+  assert.equal(selectRace(calendar, now).lockAt, '2026-12-05T10:00:00.000Z');
   assert.equal(selectRace(calendar, Date.parse('2026-12-20T10:00:00Z')), null);
 });
 
-test('official sprint fixture must confirm the earliest qualifying lock', () => {
+test('official sprint fixture must confirm the Sprint start lock', () => {
   const sprintQualifying = { SessionType: 'Sprint Qualifying', GamedayId: 2,
     SessionStartDateISO8601: '2026-12-04T14:00:00Z', IsPostponed: 0, IsLive: 0, MatchStatus: '1' };
   const sprint = { ...sprintQualifying, SessionType: 'Sprint', SessionStartDateISO8601: '2026-12-05T10:00:00Z' };
   const qualifying = { ...sprintQualifying, SessionType: 'Qualifying', SessionStartDateISO8601: '2026-12-05T14:00:00Z' };
   const schedule = { fixtures: [qualifying, sprint, sprintQualifying] };
-  const race = { round: 2, sprint: true, lock: Date.parse(sprintQualifying.SessionStartDateISO8601) };
-  assert.equal(officialFixture(schedule, race), sprintQualifying);
-  assert.throws(() => officialFixture(schedule, { ...race, lock: Date.parse(sprint.SessionStartDateISO8601) }),
+  const race = { round: 2, sprint: true, lock: Date.parse(sprint.SessionStartDateISO8601) };
+  assert.equal(officialFixture(schedule, race), sprint);
+  assert.throws(() => officialFixture(schedule, { ...race, lock: Date.parse(sprintQualifying.SessionStartDateISO8601) }),
     /official_deadline_mismatch/);
-  assert.throws(() => officialFixture({ fixtures: [qualifying, sprint] }, race), /official_deadline_mismatch/);
+  assert.throws(() => officialFixture({ fixtures: [qualifying, sprintQualifying] }, race), /official_deadline_mismatch/);
 });
 
 test('reads the signed-in confirmation format including the cumulative penalty', () => {
