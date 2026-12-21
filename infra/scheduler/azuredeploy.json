@@ -59,16 +59,9 @@
                 "frequency": "Week",
                 "interval": 1,
                 "schedule": {
-                  "weekDays": [
-                    "Monday",
-                    "Thursday"
-                  ],
-                  "hours": [
-                    3
-                  ],
-                  "minutes": [
-                    0
-                  ]
+                  "weekDays": ["Monday", "Thursday"],
+                  "hours": [3],
+                  "minutes": [0]
                 },
                 "timeZone": "UTC"
               }
@@ -105,10 +98,7 @@
                     "content": "@body('Read_Calendar')",
                     "schema": {
                       "type": "object",
-                      "required": [
-                        "fetchedAt",
-                        "MRData"
-                      ],
+                      "required": ["fetchedAt", "MRData"],
                       "properties": {
                         "fetchedAt": {
                           "type": "string",
@@ -116,31 +106,21 @@
                         },
                         "MRData": {
                           "type": "object",
-                          "required": [
-                            "limit",
-                            "offset",
-                            "total",
-                            "RaceTable"
-                          ],
+                          "required": ["limit", "offset", "total", "RaceTable"],
                           "properties": {
                             "limit": {
                               "type": "string"
                             },
                             "offset": {
                               "type": "string",
-                              "enum": [
-                                "0"
-                              ]
+                              "enum": ["0"]
                             },
                             "total": {
                               "type": "string"
                             },
                             "RaceTable": {
                               "type": "object",
-                              "required": [
-                                "season",
-                                "Races"
-                              ],
+                              "required": ["season", "Races"],
                               "properties": {
                                 "season": {
                                   "type": "string",
@@ -155,21 +135,114 @@
                                     "required": [
                                       "season",
                                       "round",
+                                      "raceName",
                                       "date",
-                                      "time"
+                                      "Circuit"
                                     ],
                                     "properties": {
                                       "season": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "minLength": 1
                                       },
                                       "round": {
                                         "type": "string"
                                       },
+                                      "raceName": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
                                       "date": {
                                         "type": "string"
                                       },
+                                      "Circuit": {
+                                        "type": "object",
+                                        "required": ["circuitId"],
+                                        "properties": {
+                                          "circuitId": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        }
+                                      },
                                       "time": {
-                                        "type": "string"
+                                        "type": ["string", "null"]
+                                      },
+                                      "FirstPractice": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "SecondPractice": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "ThirdPractice": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "Qualifying": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "Sprint": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "SprintQualifying": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
+                                      },
+                                      "SprintShootout": {
+                                        "type": ["object", "null"],
+                                        "properties": {
+                                          "date": {
+                                            "type": ["string", "null"]
+                                          },
+                                          "time": {
+                                            "type": ["string", "null"]
+                                          }
+                                        }
                                       }
                                     }
                                   }
@@ -182,9 +255,7 @@
                     }
                   },
                   "runAfter": {
-                    "Read_Calendar": [
-                      "Succeeded"
-                    ]
+                    "Read_Calendar": ["Succeeded"]
                   }
                 },
                 "Select_Rounds": {
@@ -194,61 +265,74 @@
                     "select": "@int(item()['round'])"
                   },
                   "runAfter": {
-                    "Parse_Calendar": [
-                      "Succeeded"
-                    ]
+                    "Parse_Calendar": ["Succeeded"]
                   }
                 },
                 "Find_Invalid_Races": {
                   "type": "Query",
                   "inputs": {
                     "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
-                    "where": "@or(not(equals(item()['season'], body('Parse_Calendar')['MRData']['RaceTable']['season'])), not(startsWith(item()['date'], concat(item()['season'], '-'))), not(equals(formatDateTime(concat(item()['date'], 'T', item()['time']), 'yyyy-MM-ddTHH:mm:ssZ'), concat(item()['date'], 'T', item()['time']))))"
+                    "where": "@or(not(equals(item()['season'], body('Parse_Calendar')['MRData']['RaceTable']['season'])), not(startsWith(item()['date'], concat(body('Parse_Calendar')['MRData']['RaceTable']['season'], '-'))), if(empty(item()?['date']), false, not(equals(formatDateTime(concat(item()?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['date']))), if(empty(item()?['FirstPractice']?['date']), false, not(equals(formatDateTime(concat(item()?['FirstPractice']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['FirstPractice']?['date']))), if(empty(item()?['SecondPractice']?['date']), false, not(equals(formatDateTime(concat(item()?['SecondPractice']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['SecondPractice']?['date']))), if(empty(item()?['ThirdPractice']?['date']), false, not(equals(formatDateTime(concat(item()?['ThirdPractice']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['ThirdPractice']?['date']))), if(empty(item()?['Qualifying']?['date']), false, not(equals(formatDateTime(concat(item()?['Qualifying']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['Qualifying']?['date']))), if(empty(item()?['Sprint']?['date']), false, not(equals(formatDateTime(concat(item()?['Sprint']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['Sprint']?['date']))), if(empty(item()?['SprintQualifying']?['date']), false, not(equals(formatDateTime(concat(item()?['SprintQualifying']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['SprintQualifying']?['date']))), if(empty(item()?['SprintShootout']?['date']), false, not(equals(formatDateTime(concat(item()?['SprintShootout']?['date'], 'T00:00:00Z'), 'yyyy-MM-dd'), item()?['SprintShootout']?['date']))), if(equals(item()?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['time']), 'HH:mm:ssZ'), item()?['time']))), if(equals(item()?['FirstPractice']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['FirstPractice']?['time']), 'HH:mm:ssZ'), item()?['FirstPractice']?['time']))), if(equals(item()?['SecondPractice']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['SecondPractice']?['time']), 'HH:mm:ssZ'), item()?['SecondPractice']?['time']))), if(equals(item()?['ThirdPractice']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['ThirdPractice']?['time']), 'HH:mm:ssZ'), item()?['ThirdPractice']?['time']))), if(equals(item()?['Qualifying']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['Qualifying']?['time']), 'HH:mm:ssZ'), item()?['Qualifying']?['time']))), if(equals(item()?['Sprint']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['Sprint']?['time']), 'HH:mm:ssZ'), item()?['Sprint']?['time']))), if(equals(item()?['SprintQualifying']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['SprintQualifying']?['time']), 'HH:mm:ssZ'), item()?['SprintQualifying']?['time']))), if(equals(item()?['SprintShootout']?['time'], null), false, not(equals(formatDateTime(concat('2000-01-01T', item()?['SprintShootout']?['time']), 'HH:mm:ssZ'), item()?['SprintShootout']?['time']))), not(equals(item()['round'], string(int(item()['round'])))))"
                   },
                   "runAfter": {
-                    "Parse_Calendar": [
-                      "Succeeded"
-                    ]
+                    "Parse_Calendar": ["Succeeded"]
                   }
                 },
                 "Validate_Calendar": {
                   "type": "ParseJson",
                   "inputs": {
-                    "content": "@and(equals(int(body('Parse_Calendar')['MRData']['total']), length(body('Select_Rounds'))), greaterOrEquals(int(body('Parse_Calendar')['MRData']['limit']), length(body('Select_Rounds'))), equals(length(intersection(body('Select_Rounds'), range(1, length(body('Select_Rounds'))))), length(body('Select_Rounds'))), empty(body('Find_Invalid_Races')), greater(ticks(body('Parse_Calendar')['fetchedAt']), 0))",
+                    "content": "@and(equals(length(body('Parse_Calendar')['MRData']['RaceTable']['season']), 4), equals(int(body('Parse_Calendar')['MRData']['total']), length(body('Select_Rounds'))), greaterOrEquals(int(body('Parse_Calendar')['MRData']['limit']), length(body('Select_Rounds'))), equals(length(intersection(body('Select_Rounds'), range(1, length(body('Select_Rounds'))))), length(body('Select_Rounds'))), empty(body('Find_Invalid_Races')), greater(ticks(body('Parse_Calendar')['fetchedAt']), 0))",
                     "schema": {
                       "type": "boolean",
-                      "enum": [
-                        true
-                      ]
+                      "enum": [true]
                     }
                   },
                   "runAfter": {
-                    "Select_Rounds": [
-                      "Succeeded"
-                    ],
-                    "Find_Invalid_Races": [
-                      "Succeeded"
-                    ],
-                    "Current_Time": [
-                      "Succeeded"
-                    ]
+                    "Select_Rounds": ["Succeeded"],
+                    "Find_Invalid_Races": ["Succeeded"],
+                    "Current_Time": ["Succeeded"]
                   }
                 },
-                "Race_Starts": {
-                  "type": "Select",
-                  "inputs": {
-                    "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
-                    "select": "@ticks(concat(item()['date'], 'T', item()['time']))"
+                "Skip_Other_Season": {
+                  "type": "If",
+                  "expression": "@not(equals(body('Parse_Calendar')['MRData']['RaceTable']['season'], formatDateTime(outputs('Current_Time'), 'yyyy')))",
+                  "actions": {
+                    "End_Season_Check": {
+                      "type": "Terminate",
+                      "inputs": {
+                        "runStatus": "Succeeded"
+                      },
+                      "runAfter": {}
+                    }
                   },
                   "runAfter": {
-                    "Validate_Calendar": [
-                      "Succeeded"
-                    ]
+                    "Validate_Calendar": ["Succeeded"]
+                  }
+                },
+                "Ordered_Races": {
+                  "type": "Compose",
+                  "inputs": "@sort(body('Parse_Calendar')['MRData']['RaceTable']['Races'], 'date')",
+                  "runAfter": {
+                    "Skip_Other_Season": ["Succeeded"]
+                  }
+                },
+                "Season_Opens": {
+                  "type": "Compose",
+                  "inputs": "@addDays(concat(first(outputs('Ordered_Races'))['date'], 'T', coalesce(first(outputs('Ordered_Races'))?['time'], '00:00:00Z')), -7)",
+                  "runAfter": {
+                    "Ordered_Races": ["Succeeded"]
+                  }
+                },
+                "Season_Closes": {
+                  "type": "Compose",
+                  "inputs": "@concat(last(outputs('Ordered_Races'))['date'], 'T', coalesce(last(outputs('Ordered_Races'))?['time'], '00:00:00Z'))",
+                  "runAfter": {
+                    "Ordered_Races": ["Succeeded"]
                   }
                 },
                 "In_Season": {
                   "type": "If",
-                  "expression": "@and(equals(body('Parse_Calendar')['MRData']['RaceTable']['season'], formatDateTime(outputs('Current_Time'), 'yyyy')), greaterOrEquals(ticks(addDays(outputs('Current_Time'), 7)), min(body('Race_Starts'))), less(ticks(outputs('Current_Time')), max(body('Race_Starts'))))",
+                  "expression": "@and(greaterOrEquals(ticks(outputs('Current_Time')), ticks(outputs('Season_Opens'))), less(ticks(outputs('Current_Time')), ticks(outputs('Season_Closes'))))",
                   "actions": {
                     "Trigger_Runner": {
                       "type": "Http",
@@ -259,13 +343,9 @@
                       "runAfter": {}
                     }
                   },
-                  "else": {
-                    "actions": {}
-                  },
                   "runAfter": {
-                    "Race_Starts": [
-                      "Succeeded"
-                    ]
+                    "Season_Opens": ["Succeeded"],
+                    "Season_Closes": ["Succeeded"]
                   }
                 }
               },
@@ -286,17 +366,11 @@
               },
               "runtimeConfiguration": {
                 "secureData": {
-                  "properties": [
-                    "inputs",
-                    "outputs"
-                  ]
+                  "properties": ["inputs", "outputs"]
                 }
               },
               "runAfter": {
-                "Try": [
-                  "Failed",
-                  "TimedOut"
-                ]
+                "Try": ["Failed", "TimedOut"]
               }
             },
             "Notify_Errors_Channel_On_Failure": {
@@ -314,17 +388,11 @@
               },
               "runtimeConfiguration": {
                 "secureData": {
-                  "properties": [
-                    "inputs",
-                    "outputs"
-                  ]
+                  "properties": ["inputs", "outputs"]
                 }
               },
               "runAfter": {
-                "Try": [
-                  "Failed",
-                  "TimedOut"
-                ]
+                "Try": ["Failed", "TimedOut"]
               }
             },
             "Terminate_Run_As_Failed": {

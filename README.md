@@ -357,6 +357,13 @@ The template grants the scheduler's managed identity Storage Blob Data Reader
 on the calendar container. Deployment requires permission to assign that role.
 Manual runner starts bypass the schedule.
 
+Weekly, locked and team management schedulers validate the same calendar
+structure, dates, round coverage and optional times. A valid calendar for
+another UTC year ends the check successfully before any runner or ACI action.
+For weekly scheduling, a missing opener or finale time uses 00:00 UTC on
+the corresponding date. Other rounds need no start time for this check.
+Session-specific lock and team management rules still apply.
+
 ### Manually trigger the runner
 
 The runner ARM deployment outputs `runnerTriggerCallbackUrl`. You can invoke it directly:
