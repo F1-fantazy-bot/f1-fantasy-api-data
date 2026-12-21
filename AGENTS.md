@@ -388,7 +388,14 @@ Apps (runner + scheduler) live under `infra/runner/` and `infra/scheduler/`. The
 Logic App uses a system-assigned identity to call the ACI `/start` endpoint, so it needs
 Contributor on the ACI — `scripts/grant-runner-msi.sh` handles that idempotently and is
 wired into `npm run deploy:logicapps` between `deploy:runner` and `deploy:scheduler`.
-The scheduler fires every Monday and Thursday at 03:00 UTC.
+The weekly scheduler checks `jolpica/calendar.json` every Monday and Thursday
+at 03:00 UTC. It invokes the runner from seven days before the first race until
+the final race starts (UTC). Outside this window or with another season's
+calendar, the check succeeds without starting the scraper. Missing or invalid
+calendar data fails the check and uses the existing failure notifications.
+The template grants the scheduler's managed identity Storage Blob Data Reader
+on the calendar container. Deployment requires permission to assign that role.
+Manual runner starts bypass the schedule.
 
 ### Locked-snapshot stack (drives `leagues/{code}/locked/matchday_{N}.json`)
 
@@ -478,8 +485,7 @@ with manual deployment jobs. `deploy-aci.yml` and `deploy-aci-locked.yml` are
 manual-only workflows with fixed `:latest` images and configured-image checks.
 Deployment names include run ID and attempt so failed manual deployments can
 be rerun. The two Logic App workflows retain existing infrastructure path
-filters and manual triggers. Scheduler/runner definitions and behavior are
-unchanged. Telegram notifications still fire on commits and PRs.
+filters and manual triggers. Telegram notifications still fire on commits and PRs.
 
 ## update your instructions
 

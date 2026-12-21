@@ -28,6 +28,12 @@
       "metadata": {
         "description": "Telegram bot token used to post Logic App failure notifications."
       }
+    },
+    "calendarStorageAccountName": {
+      "type": "string",
+      "metadata": {
+        "description": "Storage account in this resource group hosting f1-fantasy-scraper-json."
+      }
     }
   },
   "resources": [
@@ -42,7 +48,9 @@
           "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
           "contentVersion": "1.0.0.0",
           "parameters": {
-            "telegramBotToken": { "type": "SecureString" }
+            "telegramBotToken": {
+              "type": "SecureString"
+            }
           },
           "triggers": {
             "Every_Monday_And_Thursday": {
@@ -70,13 +78,195 @@
             "Try": {
               "type": "Scope",
               "actions": {
-                "Trigger_Runner": {
+                "Current_Time": {
+                  "type": "Compose",
+                  "inputs": "@utcNow()",
+                  "runAfter": {}
+                },
+                "Read_Calendar": {
                   "type": "Http",
                   "inputs": {
-                    "method": "POST",
-                    "uri": "[listCallbackUrl(resourceId('Microsoft.Logic/workflows/triggers', parameters('runnerLogicAppName'), 'manual'), '2016-06-01').value]"
+                    "method": "GET",
+                    "uri": "[variables('calendarBlobUri')]",
+                    "headers": {
+                      "x-ms-version": "2023-11-03",
+                      "x-ms-date": "@formatDateTime(utcNow(), 'r')"
+                    },
+                    "authentication": {
+                      "type": "ManagedServiceIdentity",
+                      "audience": "https://storage.azure.com/"
+                    }
                   },
                   "runAfter": {}
+                },
+                "Parse_Calendar": {
+                  "type": "ParseJson",
+                  "inputs": {
+                    "content": "@body('Read_Calendar')",
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "fetchedAt",
+                        "MRData"
+                      ],
+                      "properties": {
+                        "fetchedAt": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "MRData": {
+                          "type": "object",
+                          "required": [
+                            "limit",
+                            "offset",
+                            "total",
+                            "RaceTable"
+                          ],
+                          "properties": {
+                            "limit": {
+                              "type": "string"
+                            },
+                            "offset": {
+                              "type": "string",
+                              "enum": [
+                                "0"
+                              ]
+                            },
+                            "total": {
+                              "type": "string"
+                            },
+                            "RaceTable": {
+                              "type": "object",
+                              "required": [
+                                "season",
+                                "Races"
+                              ],
+                              "properties": {
+                                "season": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "Races": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "maxItems": 100,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "season",
+                                      "round",
+                                      "date",
+                                      "time"
+                                    ],
+                                    "properties": {
+                                      "season": {
+                                        "type": "string"
+                                      },
+                                      "round": {
+                                        "type": "string"
+                                      },
+                                      "date": {
+                                        "type": "string"
+                                      },
+                                      "time": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "runAfter": {
+                    "Read_Calendar": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Select_Rounds": {
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
+                    "select": "@int(item()['round'])"
+                  },
+                  "runAfter": {
+                    "Parse_Calendar": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Find_Invalid_Races": {
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
+                    "where": "@or(not(equals(item()['season'], body('Parse_Calendar')['MRData']['RaceTable']['season'])), not(startsWith(item()['date'], concat(item()['season'], '-'))), not(equals(formatDateTime(concat(item()['date'], 'T', item()['time']), 'yyyy-MM-ddTHH:mm:ssZ'), concat(item()['date'], 'T', item()['time']))))"
+                  },
+                  "runAfter": {
+                    "Parse_Calendar": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Validate_Calendar": {
+                  "type": "ParseJson",
+                  "inputs": {
+                    "content": "@and(equals(int(body('Parse_Calendar')['MRData']['total']), length(body('Select_Rounds'))), greaterOrEquals(int(body('Parse_Calendar')['MRData']['limit']), length(body('Select_Rounds'))), equals(length(intersection(body('Select_Rounds'), range(1, length(body('Select_Rounds'))))), length(body('Select_Rounds'))), empty(body('Find_Invalid_Races')), greater(ticks(body('Parse_Calendar')['fetchedAt']), 0))",
+                    "schema": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "runAfter": {
+                    "Select_Rounds": [
+                      "Succeeded"
+                    ],
+                    "Find_Invalid_Races": [
+                      "Succeeded"
+                    ],
+                    "Current_Time": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "Race_Starts": {
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@body('Parse_Calendar')['MRData']['RaceTable']['Races']",
+                    "select": "@ticks(concat(item()['date'], 'T', item()['time']))"
+                  },
+                  "runAfter": {
+                    "Validate_Calendar": [
+                      "Succeeded"
+                    ]
+                  }
+                },
+                "In_Season": {
+                  "type": "If",
+                  "expression": "@and(equals(body('Parse_Calendar')['MRData']['RaceTable']['season'], formatDateTime(outputs('Current_Time'), 'yyyy')), greaterOrEquals(ticks(addDays(outputs('Current_Time'), 7)), min(body('Race_Starts'))), less(ticks(outputs('Current_Time')), max(body('Race_Starts'))))",
+                  "actions": {
+                    "Trigger_Runner": {
+                      "type": "Http",
+                      "inputs": {
+                        "method": "POST",
+                        "uri": "[listCallbackUrl(resourceId('Microsoft.Logic/workflows/triggers', parameters('runnerLogicAppName'), 'manual'), '2016-06-01').value]"
+                      },
+                      "runAfter": {}
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  },
+                  "runAfter": {
+                    "Race_Starts": [
+                      "Succeeded"
+                    ]
+                  }
                 }
               },
               "runAfter": {}
@@ -86,17 +276,27 @@
               "inputs": {
                 "method": "POST",
                 "uri": "@{concat('https://api.telegram.org/bot', parameters('telegramBotToken'), '/sendMessage')}",
-                "headers": { "Content-Type": "application/json" },
+                "headers": {
+                  "Content-Type": "application/json"
+                },
                 "body": {
                   "chat_id": -1002298860617,
                   "text": "@{concat('🚨 Logic App ', workflow().name, ' failed\n\nRun: ', workflow().run.name, '\nTime (UTC): ', utcNow(), '\n\nFailed actions:\n', take(string(result('Try')), 3500))}"
                 }
               },
               "runtimeConfiguration": {
-                "secureData": { "properties": ["inputs", "outputs"] }
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
               },
               "runAfter": {
-                "Try": ["Failed", "TimedOut"]
+                "Try": [
+                  "Failed",
+                  "TimedOut"
+                ]
               }
             },
             "Notify_Errors_Channel_On_Failure": {
@@ -104,17 +304,27 @@
               "inputs": {
                 "method": "POST",
                 "uri": "@{concat('https://api.telegram.org/bot', parameters('telegramBotToken'), '/sendMessage')}",
-                "headers": { "Content-Type": "application/json" },
+                "headers": {
+                  "Content-Type": "application/json"
+                },
                 "body": {
                   "chat_id": -5167373779,
                   "text": "@{concat('🚨 Logic App ', workflow().name, ' failed\n\nRun: ', workflow().run.name, '\nTime (UTC): ', utcNow(), '\n\nFailed actions:\n', take(string(result('Try')), 3500))}"
                 }
               },
               "runtimeConfiguration": {
-                "secureData": { "properties": ["inputs", "outputs"] }
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
               },
               "runAfter": {
-                "Try": ["Failed", "TimedOut"]
+                "Try": [
+                  "Failed",
+                  "TimedOut"
+                ]
               }
             },
             "Terminate_Run_As_Failed": {
@@ -127,8 +337,16 @@
                 }
               },
               "runAfter": {
-                "Notify_Log_Channel_On_Failure": ["Succeeded", "Failed", "TimedOut"],
-                "Notify_Errors_Channel_On_Failure": ["Succeeded", "Failed", "TimedOut"]
+                "Notify_Log_Channel_On_Failure": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ],
+                "Notify_Errors_Channel_On_Failure": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
               }
             }
           }
@@ -138,6 +356,23 @@
             "value": "[parameters('telegramBotToken')]"
           }
         }
+      },
+      "identity": {
+        "type": "SystemAssigned"
+      }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json'), resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+      "scope": "[concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+        "principalId": "[reference(resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2019-05-01', 'Full').identity.principalId]",
+        "principalType": "ServicePrincipal"
       }
     }
   ],
@@ -146,5 +381,8 @@
       "type": "string",
       "value": "[resourceId('Microsoft.Logic/workflows', parameters('logicAppName'))]"
     }
+  },
+  "variables": {
+    "calendarBlobUri": "[concat('https://', parameters('calendarStorageAccountName'), '.blob.core.windows.net/f1-fantasy-scraper-json/jolpica/calendar.json')]"
   }
 }

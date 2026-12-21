@@ -12,7 +12,7 @@ The container has two modes, switched via the `MODE` env var:
   budget, transfers, and chips used. Writes two blobs per league:
   `leagues/{code}/league-standings.json` (history + chips) and
   `leagues/{code}/teams-data.json` (current roster snapshot for the
-  current planning race). Scheduled for **Monday and Thursday at 03:00 UTC** (Logic App scheduler).
+  current planning race). Scheduled in season for **Monday and Thursday at 03:00 UTC** (Logic App scheduler).
 
 - **`MODE=locked`** (`npm run scrape:locked`) — Captures the **just-locked**
   matchday's roster, captain, budget, transfers and chips for every team.
@@ -348,7 +348,14 @@ Or deploy both Logic Apps in order:
 npm run deploy:logicapps
 ```
 
-The scheduler runs every Monday and Thursday at `03:00 UTC` and invokes the runner Logic App callback URL.
+The weekly scheduler checks `jolpica/calendar.json` every Monday and Thursday
+at 03:00 UTC. It invokes the runner from seven days before the first race until
+the final race starts (UTC). Outside this window or with another season's
+calendar, the check succeeds without starting the scraper. Missing or invalid
+calendar data fails the check and uses the existing failure notifications.
+The template grants the scheduler's managed identity Storage Blob Data Reader
+on the calendar container. Deployment requires permission to assign that role.
+Manual runner starts bypass the schedule.
 
 ### Manually trigger the runner
 
