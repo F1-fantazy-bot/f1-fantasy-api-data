@@ -129,7 +129,10 @@ for the second command. Use the existing `scripts/grant-runner-msi.sh` with
 `ACI_NAME=f1-fantasy-team-management-aci` and
 `LOGIC_APP_NAME=f1-fantasy-team-management-scheduler` to grant Contributor on
 that ACI. Redeploy the scheduler with `enableSchedule=true` after the grants
-propagate. Routine updates use the existing access grants.
+propagate. For routine updates, keep the existing grants and explicitly pass
+`enableSchedule=true` if the scheduler is enabled. Omitting this parameter
+disables the schedule. The scheduler validates the shared race calendar and
+skips other UTC years before it checks for a lock.
 
 Verify the scheduled dry-run's UTC timing and output. Then redeploy the
 scheduled ACI with `enableWrites=true`. Do this outside the one-hour start

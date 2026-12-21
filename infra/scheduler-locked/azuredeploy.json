@@ -29,6 +29,13 @@
         "description": "Telegram bot token used to post Logic App failure notifications."
       }
     },
+    "grantCalendarReader": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Set true during initial setup to grant the scheduler identity calendar read access."
+      }
+    },
     "calendarStorageAccountName": {
       "type": "string",
       "metadata": {
@@ -284,7 +291,7 @@
                 "Validate_Calendar": {
                   "type": "ParseJson",
                   "inputs": {
-                    "content": "@and(equals(body('Parse_Calendar')['MRData']['RaceTable']['season'], formatDateTime(outputs('Current_Time'), 'yyyy')), equals(int(body('Parse_Calendar')['MRData']['total']), length(body('Select_Rounds'))), greaterOrEquals(int(body('Parse_Calendar')['MRData']['limit']), length(body('Select_Rounds'))), equals(length(intersection(body('Select_Rounds'), range(1, length(body('Select_Rounds'))))), length(body('Select_Rounds'))), empty(body('Find_Invalid_Races')), greater(ticks(body('Parse_Calendar')['fetchedAt']), 0))",
+                    "content": "@and(equals(length(body('Parse_Calendar')['MRData']['RaceTable']['season']), 4), equals(int(body('Parse_Calendar')['MRData']['total']), length(body('Select_Rounds'))), greaterOrEquals(int(body('Parse_Calendar')['MRData']['limit']), length(body('Select_Rounds'))), equals(length(intersection(body('Select_Rounds'), range(1, length(body('Select_Rounds'))))), length(body('Select_Rounds'))), empty(body('Find_Invalid_Races')), greater(ticks(body('Parse_Calendar')['fetchedAt']), 0))",
                     "schema": {
                       "type": "boolean",
                       "enum": [true]
@@ -296,6 +303,22 @@
                     "Current_Time": ["Succeeded"]
                   }
                 },
+                "Skip_Other_Season": {
+                  "type": "If",
+                  "expression": "@not(equals(body('Parse_Calendar')['MRData']['RaceTable']['season'], formatDateTime(outputs('Current_Time'), 'yyyy')))",
+                  "actions": {
+                    "End_Season_Check": {
+                      "type": "Terminate",
+                      "inputs": {
+                        "runStatus": "Succeeded"
+                      },
+                      "runAfter": {}
+                    }
+                  },
+                  "runAfter": {
+                    "Validate_Calendar": ["Succeeded"]
+                  }
+                },
                 "Find_Active_Rounds": {
                   "type": "Query",
                   "inputs": {
@@ -303,7 +326,7 @@
                     "where": "@or(if(and(not(empty(item()?['Qualifying']?['date'])), not(empty(item()?['Qualifying']?['time']))), equals(ticks(outputs('Current_Time')), ticks(concat(item()?['Qualifying']?['date'], 'T', item()?['Qualifying']?['time']))), false), if(and(not(empty(item()?['Sprint']?['date'])), not(empty(item()?['Sprint']?['time']))), equals(ticks(outputs('Current_Time')), ticks(concat(item()?['Sprint']?['date'], 'T', item()?['Sprint']?['time']))), false), if(and(not(empty(item()?['date'])), not(empty(item()?['time']))), equals(ticks(outputs('Current_Time')), ticks(concat(item()?['date'], 'T', item()?['time']))), false))"
                   },
                   "runAfter": {
-                    "Validate_Calendar": ["Succeeded"]
+                    "Skip_Other_Season": ["Succeeded"]
                   }
                 },
                 "Apply_Window_Decision": {
@@ -431,6 +454,7 @@
     },
     {
       "type": "Microsoft.Authorization/roleAssignments",
+      "condition": "[parameters('grantCalendarReader')]",
       "apiVersion": "2022-04-01",
       "name": "[guid(concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json'), resourceId('Microsoft.Logic/workflows', parameters('logicAppName')), '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
       "scope": "[concat('Microsoft.Storage/storageAccounts/', parameters('calendarStorageAccountName'), '/blobServices/default/containers/f1-fantasy-scraper-json')]",

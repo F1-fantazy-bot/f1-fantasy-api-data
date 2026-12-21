@@ -393,9 +393,20 @@ at 03:00 UTC. It invokes the runner from seven days before the first race until
 the final race starts (UTC). Outside this window or with another season's
 calendar, the check succeeds without starting the scraper. Missing or invalid
 calendar data fails the check and uses the existing failure notifications.
-The template grants the scheduler's managed identity Storage Blob Data Reader
-on the calendar container. Deployment requires permission to assign that role.
+Routine incremental deployments reuse the scheduler's existing Storage Blob
+Data Reader grant. For a new or recreated identity, use an account with role
+assignment permission and append `grantCalendarReader=true` to the ARM
+deployment's `--parameters` arguments. Allow the container grant to propagate
+before testing the calendar read.
 Manual runner starts bypass the schedule.
+
+Weekly, locked and team management schedulers validate the same calendar
+structure, dates, round coverage and optional times. A valid calendar for
+another UTC year ends the check successfully before any runner or ACI action.
+For weekly scheduling, a missing opener or finale time uses 00:00 UTC on
+the corresponding date. Other rounds need no start time for this check.
+Session-specific lock and team management rules still apply.
+`src/schedulerCalendar.test.js` checks validation parity and dependencies.
 
 ### Locked-snapshot stack (drives `leagues/{code}/locked/matchday_{N}.json`)
 
