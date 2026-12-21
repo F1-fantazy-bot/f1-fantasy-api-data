@@ -353,8 +353,11 @@ at 03:00 UTC. It invokes the runner from seven days before the first race until
 the final race starts (UTC). Outside this window or with another season's
 calendar, the check succeeds without starting the scraper. Missing or invalid
 calendar data fails the check and uses the existing failure notifications.
-The template grants the scheduler's managed identity Storage Blob Data Reader
-on the calendar container. Deployment requires permission to assign that role.
+Routine incremental deployments reuse the scheduler's existing Storage Blob
+Data Reader grant. For a new or recreated identity, use an account with role
+assignment permission and append `grantCalendarReader=true` to the ARM
+deployment's `--parameters` arguments. Allow the container grant to propagate
+before testing the calendar read.
 Manual runner starts bypass the schedule.
 
 Weekly, locked and team management schedulers validate the same calendar
